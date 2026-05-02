@@ -2,6 +2,7 @@ use std::{fs::File, path::PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use argh::FromArgs;
+use enum_dispatch::enum_dispatch;
 use goblin::{
     container::Endian,
     elf::{Elf, header},
@@ -87,17 +88,62 @@ struct Args {
     /// path to an executable
     #[argh(positional)]
     path: PathBuf,
+
+    #[argh(subcommand)]
+    command: Commands,
+}
+
+#[derive(FromArgs)]
+#[argh(subcommand)]
+#[enum_dispatch(Command)]
+enum Commands {
+    Export(Export),
+    Push(Push),
+}
+
+#[enum_dispatch]
+trait Command {
+    fn run(self) -> Result<()>;
+}
+
+#[derive(FromArgs)]
+#[argh(subcommand, name = "export")]
+/// export as an oci-layout bundle
+struct Export {
+    /// path for the export directory
+    #[argh(option)]
+    destination: PathBuf,
+}
+
+impl Command for Export {
+    fn run(self) -> Result<()> {
+        todo!()
+    }
+}
+
+#[derive(FromArgs)]
+#[argh(subcommand, name = "push")]
+/// push to a registry
+struct Push {
+    /// TODO
+    #[argh(option)]
+    destination: String,
+}
+
+impl Command for Push {
+    fn run(self) -> Result<()> {
+        todo!()
+    }
 }
 
 fn main() -> Result<()> {
     let args: Args = argh::from_env();
-
     let path = args.path;
+
     let file = File::open(&path).with_context(|| format!("Failed to open {path:?}"))?;
     let bytes = unsafe { Mmap::map(&file) }.context("Failed to mmap file")?;
 
     let elf = Elf::parse(&bytes).context("Failed to parse executable")?;
-
     let arch = arch(&elf).context("Failed to determine architecture")?;
 
     if let Some(libs) = dynamic_libs(&elf) {
@@ -109,5 +155,5 @@ fn main() -> Result<()> {
         // Add layers here
     }
 
-    Ok(())
+    args.command.run()
 }
